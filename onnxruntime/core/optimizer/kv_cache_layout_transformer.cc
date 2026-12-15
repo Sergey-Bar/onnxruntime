@@ -768,7 +768,8 @@ Status KvCacheLayoutTransformer::ApplyImpl(Graph& graph, bool& modified, int gra
                              SideMatchesConverted(node, vin, v_scale_cur, pair.v, io_type, geom.v_head_size, false);
       format_rewrite = !(k_already && v_already);
     }
-    if (!format_rewrite && !(tier_requested && !already_tiered)) {
+    const bool needs_window_check = wants_format && pair.window.has_value();
+    if (!format_rewrite && !needs_window_check && !(tier_requested && !already_tiered)) {
       continue;
     }
 
@@ -782,7 +783,7 @@ Status KvCacheLayoutTransformer::ApplyImpl(Graph& graph, bool& modified, int gra
       caps_q.pair = wants_format ? pair : CurrentNodeFormats(node);
       if (wants_format) {
         // rewrite_side leaves an auto side's cache unchanged, so check the format that side actually keeps rather
-        // than resolving it to the activation type.
+        // than resolving it to the activation type. A window-only request keeps pair.window here.
         if (pair.k.IsAuto()) caps_q.pair.k = ExistingSideFormat(node, *desc, kin, io_type, /*is_key=*/true);
         if (pair.v.IsAuto() && !is_latent && vin != nullptr) {
           caps_q.pair.v = ExistingSideFormat(node, *desc, vin, io_type, /*is_key=*/false);
@@ -807,6 +808,9 @@ Status KvCacheLayoutTransformer::ApplyImpl(Graph& graph, bool& modified, int gra
                               << "' unchanged: " << reason;
         continue;
       }
+    }
+    if (!format_rewrite && !(tier_requested && !already_tiered)) {
+      continue;
     }
 
     if (format_rewrite) {
